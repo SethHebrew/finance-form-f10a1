@@ -1,14 +1,16 @@
 import datetime
+import io
 import json
 import os
 from fpdf import FPDF
+from pypdf import PdfReader, PdfWriter
 import streamlit as st
 import gspread
 
-
-
 st.set_page_config(page_title="Finance Form F-10-A-1", layout="wide")
 LOOKUP_FILE = "lookup_data.json"
+MAX_FILES = 5
+MAX_MB = 3
 
 DEFAULT_DIR = {
     "Britain South": (
@@ -31,10 +33,10 @@ DEFAULT_DIR = {
         "Nottingham, England EXT (Birmingham)", "Peterborough, England GWS", "Swansea, Wales GWS"
     ),
     "Ireland": (
-        "Ballymena, Northern Ireland GWS", "Belfast, Northern Ireland", "Cork, Ireland GWS",
-        "Dublin South", "Dublin, Ireland", "Dungannon, Northern Ireland ext (Belfast)",
-        "Galway, Ireland", "Isle Of Man EXT (Belfast)", "Kilkenny GWS",
-        "Limerick City, Ireland", "Navan GWS", "Portlaoise", "Reykjavik, Iceland GWS"
+        "Ballymena, Northern Ireland", "Belfast", "Cork, Ireland",
+        "Dublin South", "Dublin", "Dungannon, Northern Ireland",
+        "Galway, Ireland", "Isle Of Man", "Kilkenny",
+        "Limerick City", "Navan", "Portlaoise", "Reykjavik, Iceland"
     ),
     "Spain": (
         "A. Coruna GWS", "Andorra GWS", "Barcelona", "Benidorm GWS", "Bilbao", "Fuengirola",
@@ -43,18 +45,18 @@ DEFAULT_DIR = {
         "Tenerife GWS", "Valencia GWS"
     ),
     "Central Europe": (
-        "Almere, Netherlands GWS", "Amsterdam, Netherlands", "Arnstadt, Germany GWS", "Augsburg, Germany GWS",
-        "Berlin, Germany", "Bern, Switzerland GWS", "Bielefeld, Germany EXT (Bonn)", "Bonn, Germany",
-        "Bremen, Germany GWS", "Dordrecht, Netherlands", "Dortmund, Germany", "Dresden, Germany GWS",
-        "Frankfurt City, Germany", "Frankfurt, Germany", "Freiburg, Germany GWS", "Goch, Germany GWS",
-        "Hamburg, Germany", "Heidelberg, Germany", "Hohenfels, Germany GWS", "Jena, Germany GWS",
-        "Kaiserslautern, Germany EXT (Heidelberg)", "Kassel, Germany GWS", "Leck, Germany GWS",
-        "Lubeck, Germany GWS", "Luxembourg GWS", "Luzern, Switzerland GWS", "Meissen, Germany GWS",
-        "Munich, Germany", "Nijmegen-Arnhem, The Netherlands", "Nuremberg, Germany GWS",
-        "Ravensburg, Germany GWS", "Rendsburg, Germany GWS", "Rosenheim, Germany GWS",
-        "Rotterdam, Netherlands", "Saint Gallen, Switzerland GWS", "Schwabisch, Germany GWS",
-        "Stuttgart, Germany GWS", "Tashkent, Uzbekistan GWS", "The Hague, Netherlands GWS",
-        "Wiesbaden, Germany", "Wuppertal, Germany EXT (Bonn)", "Zurich, Switzerland"
+        "Almere, Netherlands", "Amsterdam, Netherlands", "Arnstadt, Germany", "Augsburg, Germany",
+        "Berlin, Germany", "Bern, Switzerland", "Bielefeld, Germany", "Bonn, Germany",
+        "Bremen, Germany", "Dordrecht, Netherlands", "Dortmund, Germany", "Dresden, Germany",
+        "Frankfurt City", "Frankfurt", "Freiburg, Germany", "Goch, Germany",
+        "Hamburg", "Heidelberg", "Hohenfels, Germany", "Jena, Germany",
+        "Kaiserslautern, Germany", "Kassel, Germany", "Leck, Germany",
+        "Lubeck, Germany", "Luxembourg", "Luzern, Switzerland", "Meissen, Germany",
+        "Munich, Germany", "Nijmegen-Arnhem, The Netherlands", "Nuremberg, Germany",
+        "Ravensburg, Germany", "Rendsburg, Germany", "Rosenheim, Germany",
+        "Rotterdam, Netherlands", "Saint Gallen, Switzerland", "Schwabisch, Germany",
+        "Stuttgart, Germany", "Tashkent, Uzbekistan", "The Hague",
+        "Wiesbaden, Germany", "Wuppertal, Germany", "Zurich, Switzerland"
     ),
     "Mediterranean": (
         "Alanya, Turkey GWS", "Albania GWS", "Ankara, Turkey GWS", "Athens, Greece",
@@ -126,7 +128,7 @@ def safe_txt(t):
     return t.encode("latin-1", "replace").decode("latin-1")
 
 
-def build_pdf(first, last, dist, loc, dt, wk, curr, amt, unit, trips, tot_d, tr, au, ch, de, sig_file=None):
+def build_pdf(first, last, dist, loc, dt, wk, curr, amt, unit, trips, tot_d, tr, au, ch, de, sig_file=None, attachments=None):
     pdf = FPDF("P", "mm", "A4")
     pdf.add_page()
     pdf.set_auto_page_break(False)
@@ -157,8 +159,6 @@ def build_pdf(first, last, dist, loc, dt, wk, curr, amt, unit, trips, tot_d, tr,
         pdf.cell(28, 6.2, r.get("date", ""), border=1, align="C")
         pdf.cell(44, 6.2, safe_txt(f" {r.get('from', '')[:26]}"), border=1)
         pdf.cell(44, 6.2, safe_txt(f" {r.get('to', '')[:26]}"), border=1)
-        pdf.cell(20, 6.2, f"{r.get('distance', 0):.2f}" if r.get("distance", 0) > 0 else "", border=1, align="C")
-        pdf.cell(44, 6.2, safe_txt(f" {r.get('purpose', '')[:26]}"), border=1)
 
     y_tot = 155
     pdf.set_font("Helvetica", "", 9); pdf.set_xy(25, y_tot); pdf.cell(23, 5, "Total Amount")
